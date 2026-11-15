@@ -1,3 +1,5 @@
+import { sourceModuleInventory } from "./fixtures/modules";
+import { emptyLearningIndex } from "./fixtures/learning-index";
 import { expect, test } from "@playwright/test";
 import { emptyTaskBoard } from "./fixtures/task-board";
 
@@ -80,9 +82,11 @@ const annotation = {
 test.beforeEach(async ({ page }) => {
   await page.route("**/api/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
+    if (path === "/api/modules") return route.fulfill({ json: sourceModuleInventory });
     const json = (payload: unknown, status = 200) =>
       route.fulfill({ status, json: payload });
 
+    if (path === "/api/dashboard/learning-index") return json(emptyLearningIndex);
     if (path === "/api/partners" || path === "/api/partner-groups") return json([]);
     if (path === "/api/task-board") return json(emptyTaskBoard);
     if (path === "/api/auth/status") {
@@ -163,30 +167,22 @@ test("a rich text annotation reflows and activates its sidebar entry", async ({
     "# Light can behave like a wave\n\nand sometimes like a particle.",
   );
 
-  // 1440 keeps the contents drawer side-by-side (xl and up): below xl the
-  // drawer overlays the article with a click-away "Close panels" layer, which
-  // would swallow the annotation click at the end of this test.
-  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.setViewportSize({ width: 1100, height: 700 });
   await expect(highlight).toBeVisible();
   await expect(highlight).toHaveAttribute("data-annotation", "annotation-1");
 
-  // The v1.6.10 reader rework moved the annotation list out of the companion
-  // into the contents navigator's "Annotations" tab. Assert the tab is really
-  // there before clicking it — the drawer animates open.
+  // At this width the companion is a sheet; dismiss it before using the reader.
+  await page.getByRole("button", { name: "Put the companion away", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Close panels" })).toBeHidden();
+
+  // The v1.6.10 reader rework moved the annotation list out of the
+  // companion into the contents navigator's "Annotations" tab.
   await page.getByRole("button", { name: "Expand contents", exact: true }).click();
-  const annotationsTab = page.getByRole("tab", { name: "Annotations" });
-  await expect(annotationsTab).toBeVisible();
-  await annotationsTab.click();
+  await page.getByRole("tab", { name: "Annotations" }).click();
   const sidebarEntry = page
     .getByRole("button")
     .filter({ hasText: "Wave behavior" });
   await expect(sidebarEntry).toBeVisible();
-  const companionToggle = page.getByRole("button", {
-    name: "Reading companion",
-    exact: true,
-  });
-  await companionToggle.click();
-  await expect(companionToggle).toHaveAttribute("aria-expanded", "false");
   await expect(page.getByRole("button", { name: "Collapse contents", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Close panels" })).toBeHidden();
   const article = page.locator("article.r6o-annotatable");
