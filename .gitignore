@@ -294,3 +294,8 @@ dmypy.json
 *.mp3
 *.wav
 *.ogg
+
+# 本地 gym 缓存与运行锁
+data-gym-cache/
+*.lock
+
